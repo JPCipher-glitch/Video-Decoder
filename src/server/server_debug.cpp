@@ -7,6 +7,7 @@
 
 #include <conio.h>
 #include <iostream>
+#include <fstream>
 #include <sstream>
 #include <iomanip>
 
@@ -71,6 +72,9 @@ Debug::Debug(Lifetime& lifetime, ErrorHandler& errorHandler) : lifetime(lifetime
             stream >> fps;
             packet->fps = static_cast<uint8_t>(fps);
         });
+
+    // Display Banner
+    displayBanner();
 }
 #pragma endregion
 
@@ -81,6 +85,22 @@ Debug::~Debug()
     task.request_stop();
 }
 #pragma endregion
+
+#pragma region BANNER
+void Debug::displayBanner()
+{
+    // Load the ascii file
+    std::ifstream file("_resources/clapperboard-ascii.txt");
+
+    // Get all the lines & display them
+    std::string line;
+    while (std::getline(file, line))
+    {
+        std::cout << line << '\n';
+    }
+}
+#pragma endregion
+
 
 #pragma region RUN
 void Debug::run()
@@ -150,8 +170,16 @@ void Debug::sendPacket(const std::string& name, std::stringstream& ss)
     callMap[command](s, ss);
 
     // Send the new stream data to the server
-    byte_stream stream = s.returnStream();
-    size_t bytes = asio::write(socket, asio::buffer(stream));
+    std::shared_ptr<byte_stream> stream = std::make_shared<byte_stream>(s.returnStream());
+    asio::async_write(socket, asio::buffer(*stream),
+        [stream, this](const asio::error_code& error, std::size_t bytes)
+        {
+            if (error)
+            {
+                errorHandler.showWarning(std::format("ERROR: {}", error.message()), false);
+                std::cerr << "ERROR: " << error.message() << '\n';
+            }
+        });
 }
 #pragma endregion
 

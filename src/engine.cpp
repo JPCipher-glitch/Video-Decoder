@@ -1,6 +1,5 @@
 ﻿#include "engine.hpp"
 #include "video/video_manager.hpp"
-
 #include <QApplication>
 #include <format>
 
@@ -30,7 +29,7 @@ void Engine::createCache(const std::string& path)
 	setDirectoryHidden(cacheDirectory);
 }
 
-Engine::Engine(const std::string& p) : path(p), videoManager(path, lifetime, errorHandler), debug(lifetime, errorHandler)
+Engine::Engine(const std::string& p) : path(p), videoManager(path, lifetime, errorHandler), mainServer(errorHandler, {&videoManager}), debug(lifetime, errorHandler)
 {
 	// Set the cache path
 	if (path.length() <= 0)
@@ -49,16 +48,10 @@ Engine::Engine(const std::string& p) : path(p), videoManager(path, lifetime, err
 
 	// Set the cache path to the video manager
 	videoManager.setPath(path);
-
 	// Create cache folder
 	createCache(path);
-
-	// Create command server
-	command = std::make_shared<Command>(errorHandler);
-	command->accept();
-	command->run();
-	command->attach(&videoManager);
-
+	// Execute main server
+	mainServer.run();
 	// Wait a little bit to make sure the server is running before creating the debug client
 	std::this_thread::sleep_for(std::chrono::milliseconds(100));
 
@@ -78,7 +71,7 @@ void Engine::run()
 		QApplication::processEvents(); // Process the QT events into the loop
 
 		videoManager.update();
-		command->update();
+		mainServer.update();
 		lifetime.update();
 		errorHandler.update();
 	}

@@ -6,6 +6,9 @@
 enum class COMMAND_TYPE : uint8_t 
 {
     LOAD,
+    PLAY,
+    PAUSE,
+    STOP,
 };
 
 #endif

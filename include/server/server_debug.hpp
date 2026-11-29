@@ -2,7 +2,6 @@
 #define SERVER_DEBUG_HPP
 
 #include "asio_utils.hpp"
-#include "serializer/protocol.hpp"
 
 #include <functional>
 #include <thread>
@@ -15,7 +14,7 @@ class Serializer;
 class ErrorHandler;
 class IPacket;
 
-class Debug : public IProtocol
+class Debug
 {
 private:
 	IoContext ctx;
@@ -27,6 +26,7 @@ private:
 
 	std::string command;
 
+	void displayBanner();
 	void loadVideo(Serializer& s, std::stringstream& stream);
 	void sendPacket(const std::string& name, std::stringstream& stream);
 

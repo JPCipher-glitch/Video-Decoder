@@ -12,7 +12,8 @@
         "zlib"
       ]
     },
-    "boost-interprocess"
+    "boost-interprocess",
+    "openssl"
   ],
   "overrides": [
     {

@@ -46,6 +46,7 @@
     find_package(FFMPEG REQUIRED)
     find_package(Boost REQUIRED COMPONENTS interprocess)
     find_package(Qt6 REQUIRED COMPONENTS Core Widgets Gui)
+    find_package(OpenSSL REQUIRED)
 
     if(TARGET PkgConfig::dav1d)
         message(STATUS "dav1d target found!")
@@ -96,7 +97,8 @@
     target_link_libraries(${PROJECT_NAME} PRIVATE ${FFMPEG_LIBRARIES})
     target_link_libraries(${PROJECT_NAME} PRIVATE Boost::interprocess)
     target_link_libraries(${PROJECT_NAME} PRIVATE Qt6::Core Qt6::Widgets Qt6::Gui)
-    target_link_libraries(${PROJECT_NAME} PUBLIC asio::asio)
+    target_link_libraries(${PROJECT_NAME} PRIVATE asio::asio)
+    target_link_libraries(${PROJECT_NAME} PRIVATE OpenSSL::SSL OpenSSL::Crypto)
 
 # Deploy Qt for Windows
     if(WIN32)

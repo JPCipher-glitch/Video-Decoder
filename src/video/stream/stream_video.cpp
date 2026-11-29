@@ -313,7 +313,7 @@ void StreamVideo::receiveFrame(AVFormatContext*& formatContext)
     // Decode frames
     while (av_read_frame(formatContext, sendPacket) >= 0 && !videoLifetime.isDone && !invalid)
     {
-        if (!writeFrame(formatContext) || frameIndex >= 10)
+        if (!writeFrame(formatContext) || frameIndex >= preloadingFrameLimit)
             break;
     }
 
@@ -321,12 +321,7 @@ void StreamVideo::receiveFrame(AVFormatContext*& formatContext)
     avcodec_send_packet(decoderContext, nullptr);
     while (avcodec_receive_frame(decoderContext, frame) >= 0)
     {
-        av_buffersrc_add_frame_flags(
-            filterData.bufferSrcContext,
-            frame,
-            AV_BUFFERSRC_FLAG_KEEP_REF
-        );
-
+        av_buffersrc_add_frame_flags(filterData.bufferSrcContext, frame, AV_BUFFERSRC_FLAG_KEEP_REF);
         av_frame_unref(frame);
     }
 
