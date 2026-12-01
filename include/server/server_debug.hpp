@@ -14,7 +14,7 @@ class Serializer;
 class ErrorHandler;
 class IPacket;
 
-class Debug
+class DebugClient : public std::enable_shared_from_this<DebugClient>
 {
 private:
 	IoContext ctx;
@@ -25,7 +25,10 @@ private:
 	ErrorHandler& errorHandler;
 
 	std::string command;
+	std::array<uint8_t, 1024> buffer;
 
+	void read();
+	void writePassword(const std::string& challenge);
 	void displayBanner();
 	void loadVideo(Serializer& s, std::stringstream& stream);
 	void sendPacket(const std::string& name, std::stringstream& stream);
@@ -34,12 +37,15 @@ private:
 	std::unordered_map<std::string, std::function<void(std::stringstream&, IPacket*)>> commandMap;
 
 	std::mutex mutex;
+	std::mutex readingMutex;
+	std::jthread contextTask;
 	std::jthread task;
+	std::atomic_bool running = true;
 
 	void handlerTask(std::stop_token stopToken);
 public:
-	Debug(Lifetime& lifetime, ErrorHandler& errorHandler);
-	~Debug();
+	DebugClient(Lifetime& lifetime, ErrorHandler& errorHandler);
+	~DebugClient();
 
 	void run();
 };

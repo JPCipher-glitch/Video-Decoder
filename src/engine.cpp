@@ -29,7 +29,7 @@ void Engine::createCache(const std::string& path)
 	setDirectoryHidden(cacheDirectory);
 }
 
-Engine::Engine(const std::string& p) : path(p), videoManager(path, lifetime, errorHandler), mainServer(errorHandler, {&videoManager}), debug(lifetime, errorHandler)
+Engine::Engine(const std::string& p) : path(p), videoManager(path, lifetime, errorHandler), mainServer(errorHandler, {&videoManager})
 {
 	// Set the cache path
 	if (path.length() <= 0)
@@ -46,6 +46,9 @@ Engine::Engine(const std::string& p) : path(p), videoManager(path, lifetime, err
 		return;
 	}
 
+	// Create the debug client
+	debug = std::make_shared<DebugClient>(lifetime, errorHandler);
+
 	// Set the cache path to the video manager
 	videoManager.setPath(path);
 	// Create cache folder
@@ -56,7 +59,7 @@ Engine::Engine(const std::string& p) : path(p), videoManager(path, lifetime, err
 	std::this_thread::sleep_for(std::chrono::milliseconds(100));
 
 	// Create debug client
-	debug.run();
+	debug->run();
 }
 
 Engine::~Engine()

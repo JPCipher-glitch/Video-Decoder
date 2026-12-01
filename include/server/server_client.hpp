@@ -13,8 +13,11 @@ struct ClientStuff : public std::enable_shared_from_this<ClientStuff>
 	TcpSocket socket;
 	std::array<uint8_t, 1024> buffer;
 	std::atomic_bool toRemove{ false };
+	std::string challengeBuffer;
 
 	ClientStuff(TcpSocket&& socket);
+	~ClientStuff();
+	std::string generateChallenge();
 	void read(std::weak_ptr<CommandServer> command);
 	void writePassword();
 };

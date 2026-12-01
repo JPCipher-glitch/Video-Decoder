@@ -2,7 +2,8 @@
 #define VIDEO_CLASS_HPP
 
 #include "video/video_stuff.hpp"
-#include "video/video_packets.hpp"
+#include "video/packets/video_packets.hpp"
+#include "video/packets/video_packet_load.hpp"
 #include "video/video_lifetime.hpp"
 #include "video/loading/loading_handler.hpp"
 #include "error_handler.hpp"

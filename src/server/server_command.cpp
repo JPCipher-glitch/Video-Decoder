@@ -1,5 +1,6 @@
 ﻿#include "server/server_command.hpp"
-#include "video/video_packets.hpp"
+#include "video/packets/video_packets.hpp"
+#include "video/packets/video_packet_load.hpp"
 #include "serializer/serializer.hpp"
 #include "error_handler.hpp"
 
@@ -18,6 +19,7 @@ CommandServer::~CommandServer()
 {
     running = false;
     acceptor.close();
+    mainSocket.close();
 }
 #pragma endregion
 
@@ -34,6 +36,7 @@ void CommandServer::accept()
         {
             // Create the client
             std::shared_ptr<ClientStuff> client = std::make_shared<ClientStuff>(std::move(socket));
+            client->writePassword();
             client->read(self);
 
             // Add the client to the list

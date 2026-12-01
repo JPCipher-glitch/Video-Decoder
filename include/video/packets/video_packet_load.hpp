@@ -1,16 +1,7 @@
-#ifndef VIDEO_PACKETS_HPP
-#define VIDEO_PACKETS_HPP
+#ifndef VIDEO_PACKET_LOAD_HPP
+#define VIDEO_PACKET_LOAD_HPP
 
-#include "serializer/command_type.hpp"
-#include <string>
-
-struct IPacket
-{
-	std::string name;
-	COMMAND_TYPE type;
-	double timePoint = 0;
-	virtual ~IPacket() {};
-};
+#include "video/packets/video_packets.hpp"
 
 struct PacketLoad : public IPacket
 {

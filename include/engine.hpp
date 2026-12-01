@@ -17,7 +17,7 @@ private:
 	VideoManager videoManager;
 	MainServer mainServer;
 	Lifetime lifetime;
-	Debug debug;
+	std::shared_ptr<DebugClient> debug;
 	ErrorHandler errorHandler;
 
 	void createCache(const std::string& path);

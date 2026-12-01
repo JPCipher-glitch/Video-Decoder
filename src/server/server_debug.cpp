@@ -1,6 +1,8 @@
 ﻿#include "server/server_debug.hpp"
+#include "server/challenge_generator.hpp"
 
-#include "video/video_packets.hpp"
+#include "video/packets/video_packets.hpp"
+#include "video/packets/video_packet_load.hpp"
 #include "serializer/serializer.hpp"
 #include "lifetime.hpp"
 #include "error_handler.hpp"
@@ -12,7 +14,7 @@
 #include <iomanip>
 
 #pragma region CONSTRUCTOR
-Debug::Debug(Lifetime& lifetime, ErrorHandler& errorHandler) : lifetime(lifetime), errorHandler(errorHandler), socket{ctx}, resolver{ctx}
+DebugClient::DebugClient(Lifetime& lifetime, ErrorHandler& errorHandler) : lifetime(lifetime), errorHandler(errorHandler), socket{ctx}, resolver{ctx}
 {
     // Fill the map
     callMap.emplace("LOAD", [this](Serializer& s, std::stringstream& stream) { loadVideo(s, stream); });
@@ -74,20 +76,23 @@ Debug::Debug(Lifetime& lifetime, ErrorHandler& errorHandler) : lifetime(lifetime
         });
 
     // Display Banner
-    displayBanner();
+    //displayBanner();
 }
 #pragma endregion
 
 #pragma region DESTRUCTOR
-Debug::~Debug()
+DebugClient::~DebugClient()
 {
     // Ask to the task to stop
+    running = false;
+    socket.close();
     task.request_stop();
+    ctx.stop();
 }
 #pragma endregion
 
 #pragma region BANNER
-void Debug::displayBanner()
+void DebugClient::displayBanner()
 {
     // Load the ascii file
     std::ifstream file("_resources/clapperboard-ascii.txt");
@@ -103,25 +108,32 @@ void Debug::displayBanner()
 
 
 #pragma region RUN
-void Debug::run()
+void DebugClient::run()
 {
     // Create the connection between the debug client & the server
     ResultType endpoints = resolver.resolve("127.0.0.1", std::to_string(SERVER_PORT));
     asio::connect(socket, endpoints);
+
+    // Launch the reading task
+    read();
+
+    // Create the task to execute the main context
+    contextTask = std::jthread([this]
+    {
+        ctx.run();
+    });
 
     // Create the task to manage the packet transfer
     task = std::jthread([this](std::stop_token stopToken)
     {
         handlerTask(stopToken);
     });
-
-    std::cerr << "Connected to the server.\n";
 }
 #pragma endregion
 
 
 #pragma region COMMANDS
-void Debug::loadVideo(Serializer& s, std::stringstream& ss)
+void DebugClient::loadVideo(Serializer& s, std::stringstream& ss)
 {
     PacketLoad packet{};
     packet.timePoint = std::chrono::duration<float>(std::chrono::steady_clock::now().time_since_epoch()).count(); // Get the last time point to display after the sending packet duration
@@ -160,7 +172,7 @@ void Debug::loadVideo(Serializer& s, std::stringstream& ss)
     s.write(packet.audioQuality);
 }
 
-void Debug::sendPacket(const std::string& name, std::stringstream& ss)
+void DebugClient::sendPacket(const std::string& name, std::stringstream& ss)
 {
     // Get the command name
     command = name;
@@ -171,8 +183,7 @@ void Debug::sendPacket(const std::string& name, std::stringstream& ss)
 
     // Send the new stream data to the server
     std::shared_ptr<byte_stream> stream = std::make_shared<byte_stream>(s.returnStream());
-    asio::async_write(socket, asio::buffer(*stream),
-        [stream, this](const asio::error_code& error, std::size_t bytes)
+    asio::async_write(socket, asio::buffer(*stream), [stream, this](const asio::error_code& error, std::size_t bytes)
         {
             if (error)
             {
@@ -183,8 +194,64 @@ void Debug::sendPacket(const std::string& name, std::stringstream& ss)
 }
 #pragma endregion
 
+#pragma region PASSWORD
+void DebugClient::writePassword(const std::string& challenge)
+{
+    // Generate HMAC
+    std::shared_ptr<byte_stream> hmac = std::make_shared<byte_stream>(generateHMAC(password, challenge));
+
+    // Send HMAC to server
+    asio::async_write(socket, asio::buffer(*hmac), [hmac, this](const asio::error_code& error, std::size_t bytes)
+        {
+            if (error)
+                std::cerr << "ERROR: " << error.message() << '\n';
+        });
+}
+#pragma endregion
+
+#pragma region READ
+void DebugClient::read()
+{
+    auto self = shared_from_this();
+    socket.async_read_some(asio::buffer(buffer), [self](ErrorCode error, size_t length)
+        {
+            if (!self->running) return;
+
+            // Check when the client receive a packet
+            if (!error && length > 0)
+            {
+                // Fill the stream byte with the buffer received
+                byte_stream stream(self->buffer.begin(), self->buffer.begin() + length);
+                if (self->running)
+                {
+                    // Send the password to the server
+                    Serializer s{ stream };
+                    std::string challenge = s.readString();
+                    // Lock the mutex to prevent data race
+                    std::lock_guard<std::mutex> lock(self->readingMutex);
+                    self->writePassword(challenge);
+                }
+
+                self->read();
+            }
+            else if (error) // Check if an error occured
+            {
+                if (error != asio::error::eof) // There is a problem with the client
+                {
+                    self->errorHandler.showError(error.message(), false);
+                    std::cout << "ERROR: " << error.message() << std::endl;
+                }
+                else
+                {
+                    std::cout << "Disconnected from the server.\n";
+                }
+            }
+        });
+}
+#pragma endregion
+
 #pragma region HANDLER
-void Debug::handlerTask(std::stop_token stopToken)
+void DebugClient::handlerTask(std::stop_token stopToken)
 {
     std::lock_guard lock(mutex); // Lock the others threads
     while (!stopToken.stop_requested()) // Execute while the server is still existing
