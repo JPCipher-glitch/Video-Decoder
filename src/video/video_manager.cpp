@@ -9,6 +9,7 @@
 namespace fs = std::filesystem;
 
 #pragma region CALLS
+#pragma region LOAD
 void VideoManager::loadVideo(IPacket* packet)
 {
 	// Load the new video if it don't yet exist
@@ -23,6 +24,23 @@ void VideoManager::loadVideo(IPacket* packet)
 		std::cout << std::format("ERROR: VIDEO ALREADY LOADED: {}\n", packet->name);
 	}
 }
+#pragma endregion
+
+#pragma region CLOSE
+void VideoManager::closeVideo(IPacket* packet)
+{
+	// Close the video if it exists
+	if (videoMap.contains(packet->name))
+	{
+		videoMap[packet->name]->close(); // Close the video
+	}
+	else
+	{
+		errorHandler.showWarning(std::format("The following video \"{}\" was not found.\n Please check the video name is valid.", packet->name), false);
+		std::cout << std::format("ERROR: VIDEO NOT FOUND: {}\n", packet->name);
+	}
+}
+#pragma endregion
 
 void VideoManager::call(IPacket* packet)
 {
@@ -44,6 +62,7 @@ VideoManager::VideoManager(const std::string& path, Lifetime& lifetime, ErrorHan
 {
 	// Fill the call map
 	callMap[COMMAND_TYPE::LOAD] = [this](IPacket* packet) { return loadVideo(packet); };
+	callMap[COMMAND_TYPE::CLOSE] = [this](IPacket* packet) { return closeVideo(packet); };
 }
 #pragma endregion
 
@@ -80,6 +99,7 @@ void VideoManager::update()
 		}
 		else
 		{
+			video->second->releaseAssets(); // Release the assets
 			video = videoMap.erase(video);
 		}
 	}

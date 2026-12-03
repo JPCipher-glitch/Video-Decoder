@@ -1,16 +1,19 @@
 ﻿#include "server/server_command.hpp"
+#include "server/index_set_container.hpp"
 #include "video/packets/video_packets.hpp"
 #include "video/packets/video_packet_load.hpp"
+#include "video/packets/video_packet_close.hpp"
 #include "serializer/serializer.hpp"
 #include "error_handler.hpp"
 
 #include <iostream>
 
 #pragma region CONSTRUCTOR
-CommandServer::CommandServer(ErrorHandler& errorHandler, IoContext& ctx, std::vector<std::shared_ptr<ClientStuff>>& clientList) : errorHandler{ errorHandler }, ctx{ ctx }, clientList{ clientList }, mainSocket{ ctx }, acceptor{ ctx, TcpEndpoint(asio::ip::tcp::v4(), SERVER_PORT) }
+CommandServer::CommandServer(ErrorHandler& errorHandler, IoContext& ctx, std::vector<std::shared_ptr<ClientStuff>>& clientList, std::shared_ptr<IndexSetContainer> clientIndexSet) : errorHandler{ errorHandler }, ctx{ ctx }, clientList{ clientList }, clientIndexSet{ clientIndexSet }, mainSocket{ ctx }, acceptor{ ctx, TcpEndpoint(asio::ip::tcp::v4(), SERVER_PORT) }
 {
     // Fill the map
     callMap[COMMAND_TYPE::LOAD] = [this](Serializer& s) { return loadVideo(s); };
+    callMap[COMMAND_TYPE::CLOSE] = [this](Serializer& s) { return closeVideo(s); };
 }
 #pragma endregion
 
@@ -35,7 +38,7 @@ void CommandServer::accept()
         if (!error)
         {
             // Create the client
-            std::shared_ptr<ClientStuff> client = std::make_shared<ClientStuff>(std::move(socket));
+            std::shared_ptr<ClientStuff> client = std::make_shared<ClientStuff>(ctx, std::move(socket));
             client->writePassword();
             client->read(self);
 
@@ -52,6 +55,7 @@ void CommandServer::accept()
 #pragma endregion
 
 #pragma region COMMANDS
+#pragma region LOAD
 std::unique_ptr<IPacket> CommandServer::loadVideo(Serializer& s)
 {
     // Make the abstract packet and set it to the wanted packet
@@ -82,6 +86,26 @@ std::unique_ptr<IPacket> CommandServer::loadVideo(Serializer& s)
     // Return the packet
     return std::move(packet);
 }
+#pragma endregion
+
+#pragma region CLOSE
+std::unique_ptr<IPacket> CommandServer::closeVideo(Serializer& s)
+{
+    // Make the abstract packet and set it to the wanted packet
+    std::unique_ptr<IPacket> packet = std::make_unique<PacketClose>();
+    PacketClose* p = dynamic_cast<PacketClose*>(packet.get());
+
+    // Add the type of the packet
+    p->type = COMMAND_TYPE::CLOSE;
+    p->timePoint = s.read<double>();
+
+    // Read the string buffer
+    p->name = s.readString();
+
+    // Return the packet
+    return std::move(packet);
+}
+#pragma endregion
 
 std::unique_ptr<IPacket> CommandServer::receivePacket(const byte_stream& stream)
 {
@@ -117,11 +141,17 @@ void CommandServer::update()
         std::unique_lock lock(mutex);
         for (auto client = clientList.begin(); client != clientList.end();)
         {
+            // Add the client id to the set
+			if (!clientIndexSet->contains((*client)->id))
+                clientIndexSet->insert((*client)->id);
+
             if ((*client)->toRemove)
             {
-                client = clientList.erase(client);
+                clientIndexSet->erase((*client)->id); // Remove the client id from the set
+				client = clientList.erase(client); // Remove the client from the list
                 continue;
             }
+            (*client)->update();
             client++;
         }
     }

@@ -9,6 +9,8 @@ enum class COMMAND_TYPE : uint8_t
     PLAY,
     PAUSE,
     STOP,
+    CLOSE,
+	REFRESH,
 };
 
 #endif

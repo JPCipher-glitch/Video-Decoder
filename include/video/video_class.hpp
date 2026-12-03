@@ -23,8 +23,8 @@ private:
 	std::mutex mutex;
 
 	std::jthread loadingTask;
-	std::atomic<bool> isLoaded = false;
-	std::atomic<bool> isLoading = false;
+	std::atomic<bool> loaded = false;
+	std::atomic<bool> loading = false;
 
 	std::string path;
 	PacketLoad settings;
@@ -44,7 +44,6 @@ private:
 
 	void createCacheFolder();
 
-	void loadAssets();
 	void loadContext();
 	void loadStreams();
 	void displayInfo();
@@ -52,11 +51,19 @@ public:
 	VideoClass(const std::string& path, PacketLoad* packet, ErrorHandler& errorHandler);
 	~VideoClass();
 
+	bool isLoading() { return loading; };
+	bool isLoaded() { return loaded; };
+
+	void loadAssets();
+	void releaseAssets();
+
 	bool isValid();
 	void requestStop();
 	void join();
+	void cancelLoading();
 
 	void load();
+	void close();
 	void update();
 };
 

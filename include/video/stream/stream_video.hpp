@@ -38,6 +38,8 @@ class StreamVideo : public IVidStream
 private:
 	uint8_t frameIndex{ 0U };
 	uint8_t preloadingFrameLimit = { 10U };
+	uint16_t widthLimit{ 3840U };
+	uint16_t heightLimit{ 2160U };
 	StreamFrameSettings settings;
 	SwsContext* swsContext{ nullptr };
 	AVFrame* exportFrame{ nullptr };

@@ -25,6 +25,7 @@ private:
 	std::unordered_map<COMMAND_TYPE, std::function<void(IPacket*)>> callMap;
 
 	void loadVideo(IPacket* packet);
+	void closeVideo(IPacket* packet);
 public:
 	VideoManager(const std::string& path, Lifetime& lifetime, ErrorHandler& errorHandler);
 	~VideoManager();

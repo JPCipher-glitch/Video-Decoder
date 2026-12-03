@@ -3,6 +3,7 @@
 
 #include "video/packets/video_packets.hpp"
 #include "video/packets/video_packet_load.hpp"
+#include "video/packets/video_packet_close.hpp"
 #include "serializer/serializer.hpp"
 #include "lifetime.hpp"
 #include "error_handler.hpp"
@@ -18,6 +19,7 @@ DebugClient::DebugClient(Lifetime& lifetime, ErrorHandler& errorHandler) : lifet
 {
     // Fill the map
     callMap.emplace("LOAD", [this](Serializer& s, std::stringstream& stream) { loadVideo(s, stream); });
+    callMap.emplace("CLOSE", [this](Serializer& s, std::stringstream& stream) { closeVideo(s, stream); });
 
     // Fill the command map
     commandMap.emplace("--name", [this](std::stringstream& stream, IPacket* p)
@@ -27,52 +29,63 @@ DebugClient::DebugClient(Lifetime& lifetime, ErrorHandler& errorHandler) : lifet
         });
     commandMap.emplace("--path", [this](std::stringstream& stream, IPacket* p)
         {
-            PacketLoad* packet = dynamic_cast<PacketLoad*>(p);
-            stream >> std::quoted(packet->path);
-            packet->path = packet->path.empty() ? "placeholders/ducktales" : packet->path;
+            if (PacketLoad* packet = dynamic_cast<PacketLoad*>(p))
+            {
+                stream >> std::quoted(packet->path);
+                packet->path = packet->path.empty() ? "placeholders/ducktales" : packet->path;
+            }
         });
     commandMap.emplace("--video-format", [this](std::stringstream& stream, IPacket* p)
         {
-            PacketLoad* packet = dynamic_cast<PacketLoad*>(p);
-            stream >> std::quoted(packet->videoFormat);
-            packet->videoFormat = packet->videoFormat.empty() || packet->videoFormat.front() != '.' ? ".mp4" : packet->videoFormat;
+            if (PacketLoad* packet = dynamic_cast<PacketLoad*>(p))
+            {
+                stream >> std::quoted(packet->videoFormat);
+                packet->videoFormat = packet->videoFormat.empty() || packet->videoFormat.front() != '.' ? ".mp4" : packet->videoFormat;
+            }
         });
     commandMap.emplace("--audio-format", [this](std::stringstream& stream, IPacket* p)
         {
-            PacketLoad* packet = dynamic_cast<PacketLoad*>(p);
-            stream >> std::quoted(packet->audioFormat);
-            packet->audioFormat = packet->audioFormat.empty() || packet->audioFormat.front() != '.' ? ".wav" : packet->audioFormat;
+            if (PacketLoad* packet = dynamic_cast<PacketLoad*>(p))
+            {
+                stream >> std::quoted(packet->audioFormat);
+                packet->audioFormat = packet->audioFormat.empty() || packet->audioFormat.front() != '.' ? ".wav" : packet->audioFormat;
+            }
         });
     commandMap.emplace("--frame-format", [this](std::stringstream& stream, IPacket* p)
         {
-            PacketLoad* packet = dynamic_cast<PacketLoad*>(p);
-            stream >> std::quoted(packet->frameFormat);
-            packet->frameFormat = packet->frameFormat.empty() || packet->frameFormat.front() != '.' ? ".jpg" : packet->frameFormat;
+            if (PacketLoad* packet = dynamic_cast<PacketLoad*>(p))
+            {
+                stream >> std::quoted(packet->frameFormat);
+                packet->frameFormat = packet->frameFormat.empty() || packet->frameFormat.front() != '.' ? ".jpg" : packet->frameFormat;
+            }
         });
 
     commandMap.emplace("--width", [this](std::stringstream& stream, IPacket* p)
         {
-            PacketLoad* packet = dynamic_cast<PacketLoad*>(p);
-			unsigned int width;
-
-            stream >> width;
-            packet->width = static_cast<uint16_t>(width);
+            if (PacketLoad* packet = dynamic_cast<PacketLoad*>(p))
+            {
+                unsigned int width;
+                stream >> width;
+                packet->width = static_cast<uint16_t>(width);
+            }
         });
     commandMap.emplace("--height", [this](std::stringstream& stream, IPacket* p)
         {
-            PacketLoad* packet = dynamic_cast<PacketLoad*>(p);
-			unsigned int height;
-
-            stream >> height;
-            packet->height = static_cast<uint16_t>(height);
+            if (PacketLoad* packet = dynamic_cast<PacketLoad*>(p))
+            {
+                unsigned int height;
+                stream >> height;
+                packet->height = static_cast<uint16_t>(height);
+            }
         });
     commandMap.emplace("--fps", [this](std::stringstream& stream, IPacket* p)
         {
-            PacketLoad* packet = dynamic_cast<PacketLoad*>(p);
-			unsigned int fps;
-
-            stream >> fps;
-            packet->fps = static_cast<uint8_t>(fps);
+            if (PacketLoad* packet = dynamic_cast<PacketLoad*>(p))
+            {
+                unsigned int fps;
+                stream >> fps;
+                packet->fps = static_cast<uint8_t>(fps);
+            }
         });
 
     // Display Banner
@@ -133,6 +146,7 @@ void DebugClient::run()
 
 
 #pragma region COMMANDS
+#pragma region LOAD
 void DebugClient::loadVideo(Serializer& s, std::stringstream& ss)
 {
     PacketLoad packet{};
@@ -147,8 +161,6 @@ void DebugClient::loadVideo(Serializer& s, std::stringstream& ss)
         else
             errorHandler.showWarning(std::format("This sub-command name is invalid: {}", command), false);
     }
-
-    ss >> std::quoted(packet.name) >> std::quoted(packet.path);
 
     // Make sure the name & the path is not invalid
     packet.name = packet.name.empty() ? "Dewey & Della - Singing" : packet.name;
@@ -171,6 +183,33 @@ void DebugClient::loadVideo(Serializer& s, std::stringstream& ss)
     s.write(packet.audioChannels);
     s.write(packet.audioQuality);
 }
+#pragma endregion
+
+#pragma region CLOSE
+void DebugClient::closeVideo(Serializer& s, std::stringstream& ss)
+{
+    PacketClose packet{};
+    packet.timePoint = std::chrono::duration<float>(std::chrono::steady_clock::now().time_since_epoch()).count(); // Get the last time point to display after the sending packet duration
+
+    // Extract each commands
+    std::string command;
+    while (ss >> command)
+    {
+        if (commandMap.contains(command))
+            commandMap[command](ss, &packet);
+        else
+            errorHandler.showWarning(std::format("This sub-command name is invalid: {}", command), false);
+    }
+
+    // Make sure the name is not invalid
+    packet.name = packet.name.empty() ? "Dewey & Della - Singing" : packet.name;
+
+    s.write(COMMAND_TYPE::CLOSE);
+    s.write(packet.timePoint);
+    s.writeString(packet.name);
+}
+#pragma endregion
+
 
 void DebugClient::sendPacket(const std::string& name, std::stringstream& ss)
 {

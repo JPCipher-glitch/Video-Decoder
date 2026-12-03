@@ -15,10 +15,10 @@ namespace fs = std::filesystem;
 void VideoClass::loadAssets()
 {
 	// Don't load the assets if the video is already loading
-	if (isLoading.exchange(true))
+	if (loading.exchange(true))
 		return;
 
-	isLoading = true; // Set the loading state to true
+	loading = true; // Set the loading state to true
 	streamTimeStart = std::chrono::duration<float>(std::chrono::steady_clock::now().time_since_epoch()).count();
 
 	loadingTask = std::jthread([this](std::stop_token stopToken)
@@ -36,9 +36,22 @@ void VideoClass::loadAssets()
 			video.second->receiveFrame(stuff.formatContext); // Receive all the frames from the video stream
 		}
 
-		isLoaded = true;
-		isLoading = false;
+		if (loadingHandler->isCancelled())
+			loaded = false;
+		else
+			loaded = true;
+		
+		loading = false;
 	});
+}
+
+void VideoClass::releaseAssets()
+{
+	loaded = false;
+	// Remove the cache directory
+	fs::path dirPath = std::format("{}/.cache/{}", path, settings.name);
+	if (fs::exists(dirPath) && fs::is_directory(dirPath))
+		fs::remove_all(dirPath);
 }
 #pragma endregion
 
@@ -88,6 +101,21 @@ void VideoClass::loadStreams()
 bool VideoClass::isValid()
 {
 	return valid;
+}
+#pragma endregion
+
+#pragma region CLOSE
+void VideoClass::close()
+{
+	if (valid)
+	{
+		std::cout << std::format("VIDEO CLOSED: {} -> {}{}\n", settings.name, settings.path, settings.videoFormat);
+
+		if (loading)
+			cancelLoading(); // Cancel the loading if it is still loading
+		else
+			valid = false;
+	}
 }
 #pragma endregion
 
@@ -200,6 +228,14 @@ void VideoClass::load()
 }
 #pragma endregion
 
+#pragma region CANCEL LOADING
+void VideoClass::cancelLoading()
+{
+	if (loadingHandler)
+		loadingHandler->cancelLoading();
+}
+#pragma endregion
+
 
 #pragma region UPDATE
 void VideoClass::update()
@@ -225,7 +261,7 @@ void VideoClass::update()
 		}
 	}
 
-	if (!isLoaded) return; // Don't execute the rest of the class programm while it is not yet loaded
+	if (!loaded) return; // Don't execute the rest of the class programm while it is not yet loaded
 
 	loadingHandler->addProgress(1.0); // Complete the loading progress when the loading is finished (It generally stop nearly 99%)
 

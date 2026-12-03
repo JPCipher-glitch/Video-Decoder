@@ -184,6 +184,21 @@ void StreamVideo::createExportFrame()
     exportFrame->format = AV_PIX_FMT_RGB24;
     exportFrame->width = encoderContext->width;
     exportFrame->height = encoderContext->height;
+
+	// Return an error when the size is null or negative
+    if (settings.width <= 0 || settings.height <= 0)
+    {
+        invalid = true;
+        errorHandler.showError(std::format("The frame resolution is null, you have to set a resolution larger than: {}x{}", settings.width, settings.height), false);
+        return;
+    }
+    else if(settings.width > widthLimit || settings.height > heightLimit)
+    {
+        invalid = true;
+        errorHandler.showError(std::format("The frame resolution is too large,\nplease set a resolution smaller than or equal to: {}x{}", widthLimit, heightLimit), false);
+        return;
+    }
+
     if (av_frame_get_buffer(exportFrame, 0) < 0)
     {
         invalid = true;

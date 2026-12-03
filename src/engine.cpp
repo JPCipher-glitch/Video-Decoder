@@ -29,7 +29,7 @@ void Engine::createCache(const std::string& path)
 	setDirectoryHidden(cacheDirectory);
 }
 
-Engine::Engine(const std::string& p) : path(p), videoManager(path, lifetime, errorHandler), mainServer(errorHandler, {&videoManager})
+Engine::Engine(const std::string& p) : path(p), videoManager(path, lifetime, errorHandler), mainServer(errorHandler, lifetime, {&videoManager})
 {
 	// Set the cache path
 	if (path.length() <= 0)

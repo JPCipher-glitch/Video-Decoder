@@ -7,16 +7,26 @@
 
 #include <iostream>
 #include <random>
+#include <limits>
 #include <openssl/rand.h>
 
 #pragma region CONSTRUCTOR
-ClientStuff::ClientStuff(TcpSocket&& socket) : socket(std::move(socket)) {}
+ClientStuff::ClientStuff(IoContext& ctx, TcpSocket&& commandSocket) : ctx{ ctx }, commandSocket(std::move(commandSocket)), heartbeatSocket{ ctx, UdpEndpoint(asio::ip::udp::v4(), 0) }, heartbeatEndpoint{ asio::ip::make_address("127.0.0.1"), SERVER_PORT } 
+{
+	// Create the random process
+    std::random_device rd;
+    std::mt19937 gen(rd());
+    std::uniform_int_distribution<uint64_t> dist(0, std::numeric_limits<uint64_t>::max());
+
+    // Generate a random ID for the client
+    id = dist(gen);
+}
 #pragma endregion
 
 #pragma region DESTRUCTOR
 ClientStuff::~ClientStuff()
 {
-	socket.close();
+    commandSocket.close();
 }
 #pragma endregion
 
@@ -44,7 +54,7 @@ std::string ClientStuff::generateChallenge()
 void ClientStuff::read(std::weak_ptr<CommandServer> c)
 {
     auto self{ shared_from_this() }; // Make sure the client is not unvalid when updating the async task
-    socket.async_read_some(asio::buffer(buffer), [this, self, c](ErrorCode error, size_t length)
+    commandSocket.async_read_some(asio::buffer(buffer), [this, self, c](ErrorCode error, size_t length)
         {
             std::shared_ptr<CommandServer> command = c.lock();
             if (!command) return;
@@ -78,13 +88,13 @@ void ClientStuff::read(std::weak_ptr<CommandServer> c)
 					{
 						authenticated = true;
                         std::cerr << "Connected to the server.\n";
-                        command->errorHandler.showInfo("<span style='color:#5CFF9C;'>Connected to the server</span><br>You can enter your first command 🎊", false);
+                        //command->errorHandler.showInfo("<span style='color:#5CFF9C;'>Connected to the server</span><br>You can enter your first command 🎊", false);
 					}
                     else // Refuse the client
                     {
                         toRemove = true;
                         std::cerr << "Fail to connect to the server.\n";
-                        command->errorHandler.showError("<span style='color:#FF5C5F;'>Access Denied</span><br>You are not authorized to connect to the server.", false);
+                        //command->errorHandler.showError("<span style='color:#FF5C5F;'>Access Denied</span><br>You are not authorized to connect to the server.", false);
                         return;
                     }
                 }
@@ -117,12 +127,46 @@ void ClientStuff::writePassword()
 
     // Send it to the client
     std::shared_ptr<byte_stream> stream = std::make_shared<byte_stream>(s.returnStream());
-    asio::async_write(socket, asio::buffer(*stream), [stream, this](const asio::error_code& error, std::size_t bytes)
+    commandSocket.async_write_some(asio::buffer(*stream), [stream, this](const asio::error_code& error, std::size_t bytes)
         {
             if (error)
             {
                 std::cerr << "ERROR: " << error.message() << '\n';
             }
         });
+}
+#pragma endregion
+
+#pragma region REFRESH
+void ClientStuff::refresh()
+{
+    // Serialize the data content
+    Serializer s{};
+	s.write<COMMAND_TYPE>(COMMAND_TYPE::REFRESH);
+    s.write<uint64_t>(id);
+
+    // Send it to the client
+    std::shared_ptr<byte_stream> stream = std::make_shared<byte_stream>(s.returnStream());
+    heartbeatSocket.async_send_to(asio::buffer(*stream), heartbeatEndpoint, [stream, this](const asio::error_code& error, std::size_t bytes)
+        {
+            if (error)
+                std::cerr << "ERROR: " << error.message() << '\n';
+        });
+}
+#pragma endregion
+
+#pragma region UPDATE
+void ClientStuff::update()
+{
+    // Update the global time
+    float dt = timer.tick();
+    globalTime += dt;
+
+    // Send a refresh command to the heartbeat server
+    if (globalTime > sendingDelay)
+    {
+        refresh();
+        globalTime = 0.f;
+    }
 }
 #pragma endregion

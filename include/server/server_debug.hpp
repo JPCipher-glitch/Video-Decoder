@@ -31,6 +31,7 @@ private:
 	void writePassword(const std::string& challenge);
 	void displayBanner();
 	void loadVideo(Serializer& s, std::stringstream& stream);
+	void closeVideo(Serializer& s, std::stringstream& stream);
 	void sendPacket(const std::string& name, std::stringstream& stream);
 
 	std::unordered_map<std::string, std::function<void(Serializer&, std::stringstream&)>> callMap;

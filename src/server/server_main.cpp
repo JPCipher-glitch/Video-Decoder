@@ -1,16 +1,20 @@
 ﻿#include "server/server_main.hpp"
 #include "serializer/serializer.hpp"
 #include "server/server_client.hpp"
+#include "lifetime.hpp"
 #include "observer.hpp"
 #include "error_handler.hpp"
 
 #include <iostream>
 
 #pragma region CONSTRUCTOR
-MainServer::MainServer(ErrorHandler& errorHandler, std::vector<IObserver*> obsList) : errorHandler{ errorHandler }
+MainServer::MainServer(ErrorHandler& errorHandler, Lifetime& lifetime, std::vector<IObserver*> obsList) : errorHandler{ errorHandler }
 {
+	// Create the index set container
+	indexSetContainer = std::make_shared<IndexSetContainer>();
+
     // Create command server
-    commandServer = std::make_shared<CommandServer>(errorHandler, ctx, clientList);
+    commandServer = std::make_shared<CommandServer>(errorHandler, ctx, clientList, indexSetContainer);
     commandServer->accept();
     // Attach all observers to the command server
     for (auto& obs : obsList)
@@ -19,7 +23,8 @@ MainServer::MainServer(ErrorHandler& errorHandler, std::vector<IObserver*> obsLi
     }
 
     // Create heartbeat server
-    heartbeatServer = std::make_shared<HeartbeatServer>(errorHandler, ctx, clientList);
+    heartbeatServer = std::make_shared<HeartbeatServer>(errorHandler, lifetime, ctx, indexSetContainer);
+    heartbeatServer->read();
 }
 #pragma endregion
 
@@ -48,6 +53,7 @@ void MainServer::update()
 {
     // Execute the command server
     commandServer->update();
+	heartbeatServer->update();
 }
 #pragma endregion
 
