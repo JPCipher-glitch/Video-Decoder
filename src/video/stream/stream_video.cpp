@@ -95,6 +95,10 @@ void StreamVideo::loadEncoder()
     encoderContext->height = settings.height;
     encoderContext->pix_fmt = AV_PIX_FMT_RGB24;
     encoderContext->time_base = { 1, settings.fps };
+	// Frame multithreading settings
+	encoderContext->thread_count = 0; // Use automatic thread count for the encoder
+	encoderContext->thread_type = FF_THREAD_FRAME; // Use frame-level multithreading for the encoder
+    encoderContext->compression_level = 1; // Configure PNG compression
 
     // Open encoder
     avcodec_open2(encoderContext, encoder, nullptr);
@@ -321,6 +325,7 @@ void StreamVideo::receiveFrame(AVFormatContext*& formatContext)
     if (invalid) return;
 
     loadingHandler.setStatus("Loading Frames");
+    loadingStart = std::chrono::duration<float>(std::chrono::steady_clock::now().time_since_epoch()).count();
 
     av_seek_frame(formatContext, streamIndex, 0, AVSEEK_FLAG_BACKWARD); // Reset the reader cursor into the start
     avcodec_flush_buffers(decoderContext); // Wipe the last buffers before reading another sample
@@ -353,6 +358,11 @@ void StreamVideo::receiveFrame(AVFormatContext*& formatContext)
         // Wipe the packet to reusing it
         av_frame_unref(filteredFrame);
     }
+
+    double now = std::chrono::duration<float>(std::chrono::steady_clock::now().time_since_epoch()).count();
+    double duration = (now - loadingStart);
+
+    std::cout << std::format("Frame loading duration: {}s\n", duration);
 }
 #pragma endregion
 
@@ -360,6 +370,7 @@ void StreamVideo::receiveFrame(AVFormatContext*& formatContext)
 void StreamVideo::saveAsFile()
 {
     // Rescale the export filteredFrame with the sws ctx
+    av_frame_make_writable(exportFrame);
     sws_scale
     (
         swsContext,

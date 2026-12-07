@@ -36,6 +36,8 @@ struct StreamFrameSettings
 class StreamVideo : public IVidStream
 {
 private:
+	double loadingStart{ 0.0 };
+
 	uint8_t frameIndex{ 0U };
 	uint8_t preloadingFrameLimit = { 10U };
 	uint16_t widthLimit{ 3840U };
