@@ -96,8 +96,8 @@ void StreamVideo::loadEncoder()
     encoderContext->pix_fmt = AV_PIX_FMT_RGB24;
     encoderContext->time_base = { 1, settings.fps };
 	// Frame multithreading settings
-	encoderContext->thread_count = 0; // Use automatic thread count for the encoder
-	encoderContext->thread_type = FF_THREAD_FRAME; // Use frame-level multithreading for the encoder
+	//encoderContext->thread_count = 0; // Use automatic thread count for the encoder
+	//encoderContext->thread_type = FF_THREAD_FRAME; // Use frame-level multithreading for the encoder
     encoderContext->compression_level = 1; // Configure PNG compression
 
     // Open encoder

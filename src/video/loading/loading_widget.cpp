@@ -155,7 +155,7 @@ void LoadingWidget::updateProgress()
 {
     // Calculate the delta time
     float dt = elapsedTimer.restart() / 1000.f;
-    double progressDelta = static_cast<double>(dt) * 50.0;
+    double progressDelta = static_cast<double>(dt) * 100.0;
 
     // Add step by step the progress into the widget
     if (gainProgress > 0.f)
