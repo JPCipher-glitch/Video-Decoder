@@ -105,8 +105,8 @@ void ClientStuff::read(std::weak_ptr<CommandServer> c)
             {
                 if (error != asio::error::eof) // There is a problem with the client
                 {
-                    command->errorHandler.showError(error.message(), false);
-                    std::cout << "ERROR: " << error.message() << std::endl;
+                    /*command->errorHandler.showError(error.message(), false);
+                    std::cout << "ERROR: " << error.message() << std::endl;*/
                 }
                 else // The client disconnected safely
                     toRemove = true;

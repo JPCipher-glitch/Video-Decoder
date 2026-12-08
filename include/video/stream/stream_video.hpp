@@ -38,8 +38,8 @@ class StreamVideo : public IVidStream
 private:
 	double loadingStart{ 0.0 };
 
-	uint8_t frameIndex{ 0U };
-	uint8_t preloadingFrameLimit = { 10U };
+	int64_t frameIndex{ 0 };
+	int64_t preloadingFrameLimit = { 10 };
 	uint16_t widthLimit{ 3840U };
 	uint16_t heightLimit{ 2160U };
 	StreamFrameSettings settings;
@@ -48,6 +48,7 @@ private:
 
 	AVFrame* filteredFrame{ nullptr };
 
+	std::ofstream file;
 	FilterData filterData;
 
 	void addProgress();
@@ -55,8 +56,10 @@ private:
 	void createFramesCache();
 	void createExportFrame();
 	bool loadFilter();
+	bool savePacket();
+	bool exportFile();
 	bool writeFrame(AVFormatContext*& formatContext);
-	std::filesystem::path getFilePath(const std::string& format);
+	std::filesystem::path getFilePath(int64_t index, const std::string& format);
 public:
 	StreamVideo(StreamFrameSettings settings, ErrorHandler& errorHandler, VideoLifetime& videoLifetime, LoadingHandler& loadingHandler);
 	~StreamVideo() override;

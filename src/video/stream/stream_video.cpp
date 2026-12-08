@@ -10,6 +10,7 @@ namespace fs = std::filesystem;
 StreamVideo::StreamVideo(StreamFrameSettings s, ErrorHandler& errorHandler, VideoLifetime& videoLifetime, LoadingHandler& loadingHandler) : settings{ s }, IVidStream{ errorHandler, videoLifetime, loadingHandler, s.path, s.stream, s.streamIndex }
 {
     loadingWeight = 0.3;
+	preloadingFrameLimit = 120; // Preload 120 frames by default
 
     createFramesCache();
     loadDecoder();
@@ -96,8 +97,8 @@ void StreamVideo::loadEncoder()
     encoderContext->pix_fmt = AV_PIX_FMT_RGB24;
     encoderContext->time_base = { 1, settings.fps };
 	// Frame multithreading settings
-	//encoderContext->thread_count = 0; // Use automatic thread count for the encoder
-	//encoderContext->thread_type = FF_THREAD_FRAME; // Use frame-level multithreading for the encoder
+	encoderContext->thread_count = 0; // Use automatic thread count for the encoder
+	encoderContext->thread_type = FF_THREAD_FRAME; // Use frame-level multithreading for the encoder
     encoderContext->compression_level = 1; // Configure PNG compression
 
     // Open encoder
@@ -225,9 +226,9 @@ void StreamVideo::createFramesCache()
 
 
 #pragma region FILE PATH
-fs::path StreamVideo::getFilePath(const std::string& format)
+fs::path StreamVideo::getFilePath(int64_t index, const std::string& format)
 {
-    fs::path filePath = std::format("{}/frames/frame_{:06}{}", path, frameIndex, format);
+    fs::path filePath = std::format("{}/frames/frame_{:06}{}", path, index, format);
     return filePath;
 }
 #pragma endregion
@@ -277,7 +278,6 @@ bool StreamVideo::writeFrame(AVFormatContext*& formatContext)
         // Receive decoded frames
         while (!videoLifetime.isDone)
         {
-            int a;
             // Receive the decoded data frame
             int result = avcodec_receive_frame(decoderContext, frame);
             if (result == AVERROR(EAGAIN) || result == AVERROR_EOF)
@@ -359,6 +359,25 @@ void StreamVideo::receiveFrame(AVFormatContext*& formatContext)
         av_frame_unref(filteredFrame);
     }
 
+    // Flush the encoder
+    int result = avcodec_send_frame(encoderContext, nullptr);
+    if (result == AVERROR(EAGAIN))
+    {
+        savePacket();
+        result = avcodec_send_frame(encoderContext, nullptr);
+    }
+    if (result < 0 && result != AVERROR_EOF)
+    {
+        invalid = true;
+        errorHandler.showError("Cannot flush video encoder", false);
+        return;
+    }
+	// Get the lost frames from the encoder
+    while ((result = avcodec_receive_packet(encoderContext, receivePacket)) >= 0)
+    {
+		exportFile(); // Export the frame into a file
+    }
+
     double now = std::chrono::duration<float>(std::chrono::steady_clock::now().time_since_epoch()).count();
     double duration = (now - loadingStart);
 
@@ -370,7 +389,7 @@ void StreamVideo::receiveFrame(AVFormatContext*& formatContext)
 void StreamVideo::saveAsFile()
 {
     // Rescale the export filteredFrame with the sws ctx
-    av_frame_make_writable(exportFrame);
+    exportFrame->pts = frameIndex++;
     sws_scale
     (
         swsContext,
@@ -386,29 +405,89 @@ void StreamVideo::saveAsFile()
     );
 
     // Create the frame packet
-    int result = avcodec_send_frame(encoderContext, exportFrame);
-    if (result >= 0)
-        result = avcodec_receive_packet(encoderContext, receivePacket);
-    else
+    while (!videoLifetime.isDone)
     {
-        std::cerr << "Failed to receive PNG packet!" << std::endl;
-        return;
+        int result = avcodec_send_frame(encoderContext, exportFrame);
+        if (result == AVERROR(EAGAIN))
+        {
+            // The encoder still has packets waiting to be received
+            if (!savePacket())
+                return;
+
+            // The frame was NOT accepted and retry the same frame
+            continue;
+        }
+
+        if (result < 0)
+        {
+            std::cerr << "PNG encoding error!" << std::endl;
+            return;
+        }
+
+        break;
     }
 
-    // Save the frame into an image
-    std::ofstream file(getFilePath(settings.format), std::ios::binary);
-    file.write(reinterpret_cast<const char*>(receivePacket->data), receivePacket->size);
-    file.close();
+    // Retrieve all packets currently available
+    if (!videoLifetime.isDone)
+        savePacket();
+}
 
-    // Wipe the packet to reusing it
+bool StreamVideo::savePacket()
+{
+    while (!videoLifetime.isDone)
+    {
+        // Receive the exported packet 
+        int result = avcodec_receive_packet(encoderContext, receivePacket);
+        if (result == AVERROR(EAGAIN) || result == AVERROR_EOF)
+        {
+            av_packet_unref(receivePacket);
+            return true;
+        }
+
+        // Stop the process when the packet import was failed
+        if (result < 0)
+        {
+            std::cerr << "PNG encoding error!" << std::endl;
+            av_packet_unref(receivePacket);
+            return false;
+        }
+
+		// Export the packet into a file
+        bool exportSuccess = exportFile();
+		if (!exportSuccess) // Stop the process when the packet export was failed
+            return false;
+    }
+    return false;
+}
+#pragma endregion
+#pragma region EXPORT FILE
+bool StreamVideo::exportFile()
+{
+    // Get the frame index of the packet
+    int64_t index = receivePacket->pts;
+    if (index == AV_NOPTS_VALUE) // Don't write the file with an invalid PTS
+    {
+        std::cerr << "PNG packet has no PTS!" << std::endl;
+        av_packet_unref(receivePacket);
+        return false;
+    }
+    // Save the encoded packet
+    file.open(getFilePath(index, settings.format), std::ios::binary);
+    file.write(reinterpret_cast<const char*>(receivePacket->data), receivePacket->size);
+
+    // Close the frame file
+    bool success = file.good();
+    file.close();
+    // Wipe the packet when finishing to use
     av_packet_unref(receivePacket);
-    frameIndex++;
+
+	return success;
 }
 #pragma endregion
 #pragma region CLOSE FILE
 void StreamVideo::closeFile()
 {
-
+    file.close();
 }
 #pragma endregion
 #pragma endregion
