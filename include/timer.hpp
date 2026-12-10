@@ -10,7 +10,7 @@ private:
     clock::time_point last;
 public:
     Timer();
-    float tick();
+    double tick();
 };
 
 #endif
